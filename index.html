@@ -1,0 +1,590 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>ABYSSAL — прототип змейки</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --void:#071018;
+    --void2:#0a1620;
+    --teal:#2ee6c8;
+    --teal-dim:#17c3b2;
+    --coral:#ff6b6b;
+    --ink:#e9f6f4;
+    --muted:#6d8a90;
+    --grid:rgba(70,130,150,.09);
+    --panel:rgba(9,22,28,.72);
+    --stroke:rgba(46,230,200,.22);
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden;background:var(--void);color:var(--ink);
+    font-family:'Inter',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  #game{position:fixed;inset:0;display:block;touch-action:none;cursor:crosshair}
+
+  .hud{position:fixed;pointer-events:none;user-select:none;z-index:5}
+
+  /* Верхний левый — счёт */
+  #stats{top:16px;left:16px}
+  #stats .card{background:var(--panel);border:1px solid var(--stroke);border-radius:14px;
+    padding:10px 16px;backdrop-filter:blur(8px);display:flex;gap:18px;align-items:baseline}
+  .stat .k{font:600 10px/1 'Chakra Petch';letter-spacing:.18em;color:var(--muted);text-transform:uppercase}
+  .stat .v{font:700 22px/1.1 'Chakra Petch';color:var(--teal);margin-top:4px;
+    text-shadow:0 0 18px rgba(46,230,200,.4)}
+  .stat .v.small{font-size:18px;color:var(--ink);text-shadow:none}
+
+  /* Верхний правый — лидеры */
+  #board{top:16px;right:16px;min-width:190px}
+  #board .card{background:var(--panel);border:1px solid var(--stroke);border-radius:14px;
+    padding:12px 14px;backdrop-filter:blur(8px)}
+  #board h3{font:600 10px/1 'Chakra Petch';letter-spacing:.2em;color:var(--muted);
+    text-transform:uppercase;margin-bottom:10px}
+  .row{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:3px 0;
+    color:#bcd3d1}
+  .row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:120px}
+  .row .sc{font:600 12px/1 'Chakra Petch';color:var(--muted)}
+  .row.me .nm{color:var(--teal);font-weight:600}
+  .row.me .sc{color:var(--teal)}
+  .row .rk{color:var(--muted);width:16px;display:inline-block}
+
+  /* Миникарта */
+  #mini{bottom:16px;right:16px}
+  #minimap{display:block;border:1px solid var(--stroke);border-radius:50%;
+    background:rgba(6,16,20,.7);backdrop-filter:blur(4px)}
+
+  /* Подсказка снизу */
+  #hint{bottom:18px;left:50%;transform:translateX(-50%);font-size:12px;color:var(--muted);
+    letter-spacing:.03em;background:var(--panel);border:1px solid var(--stroke);
+    padding:7px 16px;border-radius:999px;backdrop-filter:blur(6px)}
+  #hint b{color:var(--teal-dim);font-weight:600}
+
+  /* Оверлеи меню/смерти */
+  .overlay{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(120% 120% at 50% 40%,rgba(10,24,30,.55),rgba(4,10,14,.94));
+    backdrop-filter:blur(3px)}
+  .overlay.hidden{display:none}
+  .panel{width:min(92vw,420px);text-align:center;padding:38px 32px;
+    background:linear-gradient(180deg,rgba(12,28,34,.92),rgba(7,18,22,.96));
+    border:1px solid var(--stroke);border-radius:22px;
+    box-shadow:0 30px 90px -30px rgba(0,0,0,.8),0 0 0 1px rgba(46,230,200,.05) inset}
+  .brand{font:700 40px/1 'Chakra Petch';letter-spacing:.14em;
+    background:linear-gradient(120deg,var(--teal),#7ef0ff 60%,var(--teal-dim));
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 0 24px rgba(46,230,200,.35))}
+  .tag{color:var(--muted);font-size:13px;margin-top:8px;letter-spacing:.05em}
+  .field{margin-top:26px;text-align:left}
+  .field label{font:600 10px/1 'Chakra Petch';letter-spacing:.18em;color:var(--muted);
+    text-transform:uppercase}
+  input#name{width:100%;margin-top:8px;background:rgba(4,12,16,.8);border:1px solid var(--stroke);
+    border-radius:12px;padding:13px 15px;color:var(--ink);font-size:15px;outline:none;
+    transition:border-color .2s}
+  input#name:focus{border-color:var(--teal)}
+  .swatches{display:flex;gap:10px;margin-top:16px}
+  .sw{width:34px;height:34px;border-radius:10px;cursor:pointer;border:2px solid transparent;
+    transition:transform .12s}
+  .sw:hover{transform:translateY(-2px)}
+  .sw.on{border-color:#fff;box-shadow:0 0 18px currentColor}
+  .play{margin-top:28px;width:100%;padding:15px;border:none;border-radius:14px;cursor:pointer;
+    font:700 16px/1 'Chakra Petch';letter-spacing:.1em;color:#04110d;
+    background:linear-gradient(120deg,var(--teal),var(--teal-dim));
+    box-shadow:0 12px 30px -8px rgba(46,230,200,.5);transition:transform .12s,filter .2s}
+  .play:hover{transform:translateY(-2px);filter:brightness(1.08)}
+  .play:active{transform:translateY(0)}
+  .dead-score{font:700 52px/1 'Chakra Petch';color:var(--teal);margin:10px 0 2px;
+    text-shadow:0 0 30px rgba(46,230,200,.4)}
+  .dead-sub{color:var(--muted);font-size:13px;margin-bottom:6px}
+  @media (max-width:520px){ .brand{font-size:32px} #board{min-width:150px} #hint{display:none} }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<!-- HUD -->
+<div id="stats" class="hud"><div class="card">
+  <div class="stat"><div class="k">Счёт</div><div class="v" id="uiScore">0</div></div>
+  <div class="stat"><div class="k">Длина</div><div class="v small" id="uiLen">0</div></div>
+</div></div>
+
+<div id="board" class="hud"><div class="card">
+  <h3>Лидеры</h3><div id="uiBoard"></div>
+</div></div>
+
+<div id="mini" class="hud"><canvas id="minimap" width="150" height="150"></canvas></div>
+
+<div id="hint" class="hud">Курсор — направление · <b>ЛКМ / Пробел</b> — ускорение</div>
+
+<!-- Стартовое меню -->
+<div id="menu" class="overlay">
+  <div class="panel">
+    <div class="brand">ABYSSAL</div>
+    <div class="tag">прототип змейки в стиле wormax</div>
+    <div class="field">
+      <label for="name">Позывной</label>
+      <input id="name" maxlength="14" placeholder="Червяк" autocomplete="off">
+      <div class="swatches" id="swatches"></div>
+    </div>
+    <button class="play" id="playBtn">В глубину →</button>
+  </div>
+</div>
+
+<!-- Экран смерти -->
+<div id="dead" class="overlay hidden">
+  <div class="panel">
+    <div class="tag">Вас поглотили</div>
+    <div class="dead-score" id="deadScore">0</div>
+    <div class="dead-sub" id="deadRank"></div>
+    <button class="play" id="againBtn">Ещё раз</button>
+  </div>
+</div>
+
+<script>
+/* ====================================================================
+   ABYSSAL — прототип змейки (slither/wormax-like), чистый Canvas 2D
+   ==================================================================== */
+const cv = document.getElementById('game');
+const ctx = cv.getContext('2d');
+const mini = document.getElementById('minimap');
+const mctx = mini.getContext('2d');
+
+// ---- Константы мира ----
+const WORLD_R    = 2600;   // радиус круглой арены
+const FOOD_MAX   = 520;    // максимум еды
+const BOT_MAX    = 10;     // количество ботов
+const STEP       = 3.6;    // расстояние между точками пути змейки
+const BASE_SPEED = 2.55;   // скорость (единиц на кадр @60fps)
+const BOOST_SPEED= 4.5;
+const TURN_RATE  = 0.14;   // максимальный поворот за кадр (рад)
+const START_MASS = 14;
+
+const PALETTE = ['#4dd2ff','#b6ff3c','#ff7ad9','#ffcf5c','#7c8bff','#ff6b6b','#5cffba','#ff9f45'];
+const BOT_NAMES = ['Пиявка','Мурена','Кракен','Угорь','Нерпа','Сирена','Тифон','Немо',
+                   'Левиафан','Наутилус','Медуза','Барракуда','Скат','Осьминог'];
+
+// ---- Состояние ----
+let W, H, DPR;
+let player = null;
+let bots = [];
+let food = [];
+let mouse = {x:0, y:0};
+let boosting = false;
+let running = false;
+let cam = {x:0, y:0, zoom:1};
+let last = performance.now();
+
+// ---------- утилиты ----------
+const rand=(a,b)=>a+Math.random()*(b-a);
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+function angLerp(a,t,max){
+  let d=t-a; while(d>Math.PI)d-=2*Math.PI; while(d<-Math.PI)d+=2*Math.PI;
+  return a+clamp(d,-max,max);
+}
+function randPointInArena(){
+  const r=Math.sqrt(Math.random())*(WORLD_R-40), a=Math.random()*Math.PI*2;
+  return {x:Math.cos(a)*r, y:Math.sin(a)*r};
+}
+
+// ---------- Змейка ----------
+class Snake{
+  constructor(name,color,isPlayer){
+    const p=randPointInArena();
+    this.name=name; this.color=color; this.isPlayer=!!isPlayer;
+    this.x=p.x; this.y=p.y;
+    this.angle=Math.random()*Math.PI*2;
+    this.target=this.angle;
+    this.mass=START_MASS;
+    this.alive=true;
+    this.path=[{x:this.x,y:this.y}];
+    this.boostCooldown=0;
+    // ИИ
+    this.ai={goal:null, retarget:0, boostFor:0};
+  }
+  get radius(){ return 6 + Math.pow(Math.min(this.mass,4000),0.5)*1.05; }
+  get bodyLen(){ return Math.min(110 + this.mass*3.1, 2400); }         // длина тела в ед. мира
+  get score(){ return Math.floor(this.mass); }
+
+  // точки тела вдоль пути (для отрисовки и столкновений)
+  bodyPoints(){
+    const need = Math.ceil(this.bodyLen/STEP)+2;
+    const pts=[{x:this.x,y:this.y}];
+    for(let i=0;i<this.path.length && i<need;i++) pts.push(this.path[i]);
+    return pts;
+  }
+
+  update(dt){
+    if(!this.alive) return;
+    // поворот к цели
+    this.angle = angLerp(this.angle, this.target, TURN_RATE*dt);
+
+    // буст
+    let boost = this.wantBoost && this.mass>START_MASS+1;
+    const speed = (boost?BOOST_SPEED:BASE_SPEED)*dt;
+    this.x += Math.cos(this.angle)*speed;
+    this.y += Math.sin(this.angle)*speed;
+
+    if(boost){
+      this.mass -= 0.09*dt;
+      this.boostCooldown-=dt;
+      if(this.boostCooldown<=0){ this.boostCooldown=6; this.dropFood(); }
+    }
+
+    // добавляем точку в путь, если отошли на STEP
+    const p0=this.path[0];
+    if(Math.hypot(this.x-p0.x,this.y-p0.y)>=STEP){
+      this.path.unshift({x:this.x,y:this.y});
+      const maxLen=Math.ceil(this.bodyLen/STEP)+4;
+      if(this.path.length>maxLen) this.path.length=maxLen;
+    }
+
+    // граница арены
+    if(Math.hypot(this.x,this.y) > WORLD_R - this.radius) this.die();
+  }
+
+  dropFood(){
+    const b=this.path[Math.min(this.path.length-1, Math.floor(this.path.length*0.9))]||this;
+    food.push({x:b.x+rand(-6,6), y:b.y+rand(-6,6), r:4.5, color:this.color, v:1.4, pulse:Math.random()*6});
+  }
+
+  die(){
+    if(!this.alive) return;
+    this.alive=false;
+    // рассыпаем еду вдоль тела
+    const pts=this.bodyPoints();
+    for(let i=0;i<pts.length;i+=3){
+      if(food.length>FOOD_MAX*1.6) break;
+      food.push({x:pts[i].x+rand(-8,8), y:pts[i].y+rand(-8,8),
+                 r:rand(4,7), color:this.color, v:rand(1.5,3), pulse:Math.random()*6});
+    }
+  }
+}
+
+// ---------- Инициализация ----------
+function spawnFood(n){
+  for(let i=0;i<n;i++){
+    const p=randPointInArena();
+    food.push({x:p.x,y:p.y,r:rand(3,5),
+      color:`hsl(${rand(150,210)},85%,${rand(55,70)}%)`, v:1, pulse:Math.random()*6});
+  }
+}
+function spawnBot(){
+  const nm=BOT_NAMES[Math.floor(Math.random()*BOT_NAMES.length)];
+  const col=PALETTE[Math.floor(Math.random()*PALETTE.length)];
+  const b=new Snake(nm,col,false);
+  b.mass=rand(START_MASS, 120);
+  bots.push(b);
+}
+
+function startGame(name,color){
+  bots=[]; food=[];
+  spawnFood(FOOD_MAX);
+  player=new Snake(name||'Червяк', color, true);
+  for(let i=0;i<BOT_MAX;i++) spawnBot();
+  cam.x=player.x; cam.y=player.y;
+  running=true;
+  last=performance.now();
+  document.getElementById('menu').classList.add('hidden');
+  document.getElementById('dead').classList.add('hidden');
+}
+
+// ---------- ИИ ботов ----------
+function botThink(b,dt){
+  b.ai.retarget-=dt;
+  // избегаем края
+  const distC=Math.hypot(b.x,b.y);
+  if(distC>WORLD_R*0.82){
+    b.target=Math.atan2(-b.y,-b.x)+rand(-0.3,0.3);
+    b.wantBoost=false; return;
+  }
+  // избегаем чужих тел прямо по курсу
+  const ahx=b.x+Math.cos(b.angle)*b.radius*4, ahy=b.y+Math.sin(b.angle)*b.radius*4;
+  for(const o of allSnakes()){
+    if(o===b||!o.alive) continue;
+    if(Math.hypot(o.x-b.x,o.y-b.y)>500) continue;
+    const pts=o.bodyPoints();
+    for(let i=0;i<pts.length;i+=4){
+      if(Math.hypot(pts[i].x-ahx,pts[i].y-ahy) < b.radius+o.radius+14){
+        b.target=b.angle+ (Math.random()<0.5?1:-1)*1.2; // резкий уворот
+        b.wantBoost=false; return;
+      }
+    }
+  }
+  // выбор новой цели-еды
+  if(b.ai.retarget<=0 || !b.ai.goal){
+    b.ai.retarget=rand(20,60);
+    let best=null,bd=1e9;
+    for(let k=0;k<40;k++){
+      const f=food[Math.floor(Math.random()*food.length)]; if(!f)continue;
+      const d=Math.hypot(f.x-b.x,f.y-b.y);
+      if(d<bd){bd=d;best=f;}
+    }
+    b.ai.goal=best;
+    b.ai.boostFor = Math.random()<0.25? rand(20,50):0;
+  }
+  if(b.ai.goal){
+    b.target=Math.atan2(b.ai.goal.y-b.y, b.ai.goal.x-b.x);
+  }
+  b.ai.boostFor-=dt;
+  b.wantBoost = b.ai.boostFor>0 && b.mass>40;
+}
+
+function allSnakes(){ return player? [player,...bots]:bots; }
+
+// ---------- Столкновения / еда ----------
+function handleEating(s){
+  const rr=s.radius+2;
+  for(let i=food.length-1;i>=0;i--){
+    const f=food[i];
+    const d2=(f.x-s.x)**2+(f.y-s.y)**2;
+    if(d2 < (rr+f.r)**2){
+      s.mass += f.v;
+      food.splice(i,1);
+    }
+  }
+}
+function handleCollision(s){
+  if(!s.alive) return;
+  for(const o of allSnakes()){
+    if(o===s||!o.alive) continue;
+    if(Math.hypot(o.x-s.x,o.y-s.y) > o.bodyLen+120) continue; // грубый отсев
+    const pts=o.bodyPoints();
+    const hit=(s.radius*0.55+o.radius)**2;
+    for(let i=2;i<pts.length;i+=2){
+      const d2=(pts[i].x-s.x)**2+(pts[i].y-s.y)**2;
+      if(d2<hit){ s.die(); return; }
+    }
+  }
+}
+
+// ---------- Игровой цикл ----------
+function tick(now){
+  const dt=clamp((now-last)/16.667, 0.4, 2.6);
+  last=now;
+  requestAnimationFrame(tick);
+  if(!running){ return; }
+
+  // цель игрока — к курсору (относительно центра экрана = позиции игрока)
+  if(player.alive){
+    player.target=Math.atan2(mouse.y-H/2, mouse.x-W/2);
+    player.wantBoost=boosting;
+  }
+  // боты думают
+  for(const b of bots) if(b.alive) botThink(b,dt);
+
+  // апдейт всех
+  for(const s of allSnakes()){ s.update(dt); }
+  // еда + столкновения
+  for(const s of allSnakes()){ if(s.alive){ handleEating(s); handleCollision(s);} }
+
+  // респавн мёртвых ботов
+  bots=bots.filter(b=>{
+    if(!b.alive){ setTimeout(spawnBot, 1500); return false; }
+    return true;
+  });
+
+  // пополняем еду
+  while(food.length<FOOD_MAX) spawnFood(1);
+
+  // камера
+  const targetZoom = clamp(1.15 - (player.radius-10)*0.012, 0.5, 1.15);
+  cam.zoom += (targetZoom-cam.zoom)*0.06*dt;
+  cam.x += (player.x-cam.x)*0.14*dt;
+  cam.y += (player.y-cam.y)*0.14*dt;
+
+  render();
+  updateHUD();
+
+  // смерть игрока
+  if(!player.alive){ running=false; showDeath(); }
+}
+
+// ---------- Рендер ----------
+function render(){
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.clearRect(0,0,W,H);
+  // фон-войд
+  const g=ctx.createRadialGradient(W/2,H*0.42,60,W/2,H/2,Math.max(W,H)*0.8);
+  g.addColorStop(0,'#0b1e26'); g.addColorStop(1,'#050d11');
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+
+  ctx.save();
+  ctx.translate(W/2,H/2);
+  ctx.scale(cam.zoom,cam.zoom);
+  ctx.translate(-cam.x,-cam.y);
+
+  drawArena();
+  drawFood();
+  // отрисовка змей: сначала боты, игрок сверху
+  const list=[...bots].sort((a,b)=>a.mass-b.mass);
+  for(const b of list) drawSnake(b);
+  if(player.alive) drawSnake(player);
+
+  ctx.restore();
+}
+
+function drawArena(){
+  // сетка
+  ctx.strokeStyle='rgba(70,130,150,.09)';
+  ctx.lineWidth=1/cam.zoom;
+  const gap=200;
+  const x0=Math.floor((cam.x-W/2/cam.zoom)/gap)*gap;
+  const x1=cam.x+W/2/cam.zoom, y0=Math.floor((cam.y-H/2/cam.zoom)/gap)*gap, y1=cam.y+H/2/cam.zoom;
+  ctx.beginPath();
+  for(let x=x0;x<x1;x+=gap){ if(Math.abs(x)<WORLD_R){ctx.moveTo(x,-WORLD_R);ctx.lineTo(x,WORLD_R);} }
+  for(let y=y0;y<y1;y+=gap){ if(Math.abs(y)<WORLD_R){ctx.moveTo(-WORLD_R,y);ctx.lineTo(WORLD_R,y);} }
+  ctx.stroke();
+  // граница арены (светящееся кольцо)
+  ctx.save();
+  ctx.shadowBlur=40; ctx.shadowColor='rgba(255,90,90,.5)';
+  ctx.strokeStyle='rgba(255,90,90,.55)'; ctx.lineWidth=6/cam.zoom;
+  ctx.beginPath(); ctx.arc(0,0,WORLD_R,0,Math.PI*2); ctx.stroke();
+  ctx.restore();
+  ctx.strokeStyle='rgba(46,230,200,.12)'; ctx.lineWidth=2/cam.zoom;
+  ctx.beginPath(); ctx.arc(0,0,WORLD_R-4,0,Math.PI*2); ctx.stroke();
+}
+
+function drawFood(){
+  const vx=cam.x, vy=cam.y, vr=Math.max(W,H)/cam.zoom/2+40;
+  for(const f of food){
+    if(Math.abs(f.x-vx)>vr||Math.abs(f.y-vy)>vr) continue;
+    f.pulse=(f.pulse+0.05)%(Math.PI*2);
+    const pr=f.r*(1+0.12*Math.sin(f.pulse));
+    ctx.beginPath(); ctx.fillStyle=f.color; ctx.globalAlpha=0.16;
+    ctx.arc(f.x,f.y,pr*2.6,0,Math.PI*2); ctx.fill();
+    ctx.globalAlpha=1;
+    ctx.beginPath(); ctx.arc(f.x,f.y,pr,0,Math.PI*2); ctx.fill();
+  }
+  ctx.globalAlpha=1;
+}
+
+function drawSnake(s){
+  const pts=s.bodyPoints();
+  if(pts.length<2) return;
+  const r=s.radius;
+  ctx.lineCap='round'; ctx.lineJoin='round';
+
+  // тёмная обводка
+  ctx.beginPath(); traceP(pts);
+  ctx.lineWidth=(r+3)*2; ctx.strokeStyle='rgba(0,0,0,.35)'; ctx.stroke();
+
+  // основное тело со свечением
+  ctx.save();
+  ctx.shadowBlur=18; ctx.shadowColor=s.color;
+  ctx.beginPath(); traceP(pts);
+  ctx.lineWidth=r*2; ctx.strokeStyle=s.color; ctx.stroke();
+  ctx.restore();
+
+  // светлая жилка сверху
+  ctx.beginPath(); traceP(pts);
+  ctx.lineWidth=Math.max(2,r*0.7); ctx.strokeStyle='rgba(255,255,255,.28)'; ctx.stroke();
+
+  // голова + глаза
+  const ex=Math.cos(s.angle), ey=Math.sin(s.angle);
+  const px=-ey, py=ex; // перпендикуляр
+  const eo=r*0.5, ef=r*0.35;
+  for(const sgn of [1,-1]){
+    const gx=s.x+px*eo*sgn+ex*ef, gy=s.y+py*eo*sgn+ey*ef;
+    ctx.beginPath(); ctx.fillStyle='#fff'; ctx.arc(gx,gy,r*0.42,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.fillStyle='#08131a';
+    ctx.arc(gx+ex*r*0.16,gy+ey*r*0.16,r*0.2,0,Math.PI*2); ctx.fill();
+  }
+
+  // имя
+  ctx.font=`600 ${Math.max(11,r*0.9)}px 'Chakra Petch'`;
+  ctx.textAlign='center'; ctx.fillStyle='rgba(233,246,244,.85)';
+  ctx.fillText(s.name, s.x, s.y - r - 8);
+}
+function traceP(pts){
+  ctx.moveTo(pts[0].x,pts[0].y);
+  for(let i=1;i<pts.length;i++) ctx.lineTo(pts[i].x,pts[i].y);
+}
+
+// ---------- Миникарта ----------
+function drawMini(){
+  const S=150, R=S/2, sc=(R-6)/WORLD_R;
+  mctx.clearRect(0,0,S,S);
+  mctx.save(); mctx.translate(R,R);
+  mctx.fillStyle='rgba(255,90,90,.10)'; mctx.beginPath();
+  mctx.arc(0,0,R-4,0,Math.PI*2); mctx.fill();
+  for(const b of bots){ if(!b.alive)continue;
+    mctx.fillStyle=b.color; mctx.globalAlpha=.8;
+    mctx.beginPath(); mctx.arc(b.x*sc,b.y*sc,2,0,Math.PI*2); mctx.fill();
+  }
+  mctx.globalAlpha=1;
+  if(player.alive){
+    mctx.fillStyle='#fff';
+    mctx.beginPath(); mctx.arc(player.x*sc,player.y*sc,3.2,0,Math.PI*2); mctx.fill();
+    mctx.strokeStyle=player.color; mctx.lineWidth=2;
+    mctx.beginPath(); mctx.arc(player.x*sc,player.y*sc,5,0,Math.PI*2); mctx.stroke();
+  }
+  mctx.restore();
+}
+
+// ---------- HUD ----------
+function updateHUD(){
+  document.getElementById('uiScore').textContent=player.score;
+  document.getElementById('uiLen').textContent=Math.round(player.bodyLen);
+  // лидеры
+  const list=allSnakes().filter(s=>s.alive).sort((a,b)=>b.mass-a.mass);
+  const rankOfPlayer=list.indexOf(player)+1;
+  const top=list.slice(0,5);
+  let html='';
+  top.forEach((s,i)=>{
+    html+=`<div class="row ${s===player?'me':''}">
+      <span class="nm"><span class="rk">${i+1}</span>${escapeHtml(s.name)}</span>
+      <span class="sc">${s.score}</span></div>`;
+  });
+  if(rankOfPlayer>5){
+    html+=`<div class="row me"><span class="nm"><span class="rk">${rankOfPlayer}</span>${escapeHtml(player.name)}</span><span class="sc">${player.score}</span></div>`;
+  }
+  document.getElementById('uiBoard').innerHTML=html;
+  drawMini();
+}
+function escapeHtml(s){return s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+
+// ---------- Смерть ----------
+function showDeath(){
+  const list=allSnakes().sort((a,b)=>b.mass-a.mass);
+  document.getElementById('deadScore').textContent=player.score;
+  document.getElementById('deadRank').textContent=`лучший размер · длина ${Math.round(player.bodyLen)}`;
+  document.getElementById('dead').classList.remove('hidden');
+}
+
+// ---------- Ввод ----------
+function resize(){
+  DPR=Math.min(window.devicePixelRatio||1, 2);
+  W=window.innerWidth; H=window.innerHeight;
+  cv.width=W*DPR; cv.height=H*DPR; cv.style.width=W+'px'; cv.style.height=H+'px';
+}
+window.addEventListener('resize',resize); resize();
+mouse.x=W/2; mouse.y=H/2;
+
+cv.addEventListener('pointermove',e=>{ mouse.x=e.clientX; mouse.y=e.clientY; });
+cv.addEventListener('pointerdown',e=>{ mouse.x=e.clientX; mouse.y=e.clientY; boosting=true; });
+window.addEventListener('pointerup',()=>boosting=false);
+window.addEventListener('keydown',e=>{ if(e.code==='Space'){e.preventDefault();boosting=true;} });
+window.addEventListener('keyup',e=>{ if(e.code==='Space')boosting=false; });
+
+// выбор цвета
+let chosen=PALETTE[0];
+const sw=document.getElementById('swatches');
+PALETTE.slice(0,6).forEach((c,i)=>{
+  const d=document.createElement('div');
+  d.className='sw'+(i===0?' on':''); d.style.background=c; d.style.color=c;
+  d.onclick=()=>{ chosen=c; [...sw.children].forEach(x=>x.classList.remove('on')); d.classList.add('on'); };
+  sw.appendChild(d);
+});
+
+document.getElementById('playBtn').onclick=()=>{
+  startGame(document.getElementById('name').value.trim(), chosen);
+};
+document.getElementById('againBtn').onclick=()=>{
+  startGame(document.getElementById('name').value.trim(), chosen);
+};
+document.getElementById('name').addEventListener('keydown',e=>{ if(e.key==='Enter')document.getElementById('playBtn').click(); });
+
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
